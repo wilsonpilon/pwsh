@@ -1,34 +1,48 @@
-# BrowserProfileSync 0.2.6
+# BrowserProfileSync 0.3.0 - Restore Preview
 
-Adiciona retencao real, habilitada somente quando `-Apply` for informado explicitamente.
+Esta versao introduz o planejamento de restore seletivo em modo somente simulacao.
 
-## Simulacao padrao
-Mantem 3 backups completos e nao apaga nada:
+## Selecoes suportadas
+
+### Somente Vivaldi
 ```powershell
-pwsh -File .\BrowserProfileSync.ps1 retention
+pwsh -File .\BrowserProfileSync.ps1 restore `
+    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
+    -Browser Vivaldi
 ```
 
-## Simulacao mantendo apenas 1
+### Somente um perfil fisico do Edge
 ```powershell
-pwsh -File .\BrowserProfileSync.ps1 retention -Keep 1
+pwsh -File .\BrowserProfileSync.ps1 restore `
+    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
+    -Browser Edge `
+    -Profile "Profile 1"
 ```
 
-## Aplicar a retencao
-O comando abaixo mantem o backup completo mais recente e exclui os completos mais antigos:
+### Todo o Edge
 ```powershell
-pwsh -File .\BrowserProfileSync.ps1 retention -Keep 1 -Apply
+pwsh -File .\BrowserProfileSync.ps1 restore `
+    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
+    -Browser Edge
 ```
 
-## Travas de seguranca
-- Sem `-Apply`, nunca exclui nada.
-- `Keep` aceita somente valores de 1 a 999.
-- Nunca seleciona o backup completo mais recente.
-- Somente backups com `manifest.json` legivel e `Status=Complete` entram na retencao.
-- Backups incompletos ou invalidos sao ignorados.
-- Cada candidato deve ser filho direto do BackupRoot configurado.
-- O nome do diretorio deve terminar em `-yyyyMMdd-HHmmss`.
-- O BackupRoot nunca pode ser candidato.
-- Apos `Remove-Item`, o script confirma que o diretorio deixou de existir.
-- O inventario e executado novamente para informar quantos backups completos restaram.
+### Tudo que existir no backup
+```powershell
+pwsh -File .\BrowserProfileSync.ps1 restore `
+    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
+    -Browser All
+```
 
-Teste primeiro sem `-Apply`. Use `-Apply` somente depois de conferir as secoes `Will keep` e `Will remove`.
+## Politica de Local State
+- Restore do navegador inteiro: inclui `Local State`.
+- Restore de apenas um perfil: exclui `Local State`, evitando alterar o cadastro e os nomes dos demais perfis.
+
+## Seguranca
+- A versao 0.3.0 e dry-run only.
+- Nao existe `-Apply`.
+- Nao copia, substitui nem remove dados.
+- Detecta processos somente dos navegadores selecionados.
+- Mostra origem, destino, itens, arquivos e tamanho planejados.
+- `-Profile` exige um `-Browser` explicito.
+
+O restore real ficara para uma versao posterior, depois da validacao dos planos seletivos.
