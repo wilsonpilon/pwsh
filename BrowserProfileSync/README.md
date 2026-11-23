@@ -1,20 +1,25 @@
-# BrowserProfileSync 0.3.0.1 - Restore Preview corrigido
+# BrowserProfileSync 0.3.1.1
 
-Corrige a compatibilidade com entradas de manifesto que nao possuem a propriedade opcional `FriendlyName`, como `Local State`.
+Correcao pontual da versao 0.3.1 fornecida pelo usuario.
 
-## Teste Vivaldi
+## Correcao
+As duas chamadas de `TrimStart` agora usam caracteres explicitamente:
+
 ```powershell
-pwsh -File .\BrowserProfileSync.ps1 restore `
-    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
-    -Browser Vivaldi
+.TrimStart([char[]]@('\\','/'))
 ```
 
-## Teste de um perfil do Edge
+Isso corrige o erro de conversao do argumento `trimChars` durante a validacao SHA-256.
+
+## Teste
+Com o Edge fechado:
+
 ```powershell
 pwsh -File .\BrowserProfileSync.ps1 restore `
     -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
     -Browser Edge `
-    -Profile "Profile 1"
+    -Profile "Profile 1" `
+    -Apply
 ```
 
-A versao continua dry-run only, sem `-Apply` e sem modificacao dos perfis.
+A tentativa anterior falhou antes do backup preventivo e antes de alterar o perfil.
