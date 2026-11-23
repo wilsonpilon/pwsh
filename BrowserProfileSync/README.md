@@ -1,17 +1,15 @@
-# BrowserProfileSync 0.3.0 - Restore Preview
+# BrowserProfileSync 0.3.0.1 - Restore Preview corrigido
 
-Esta versao introduz o planejamento de restore seletivo em modo somente simulacao.
+Corrige a compatibilidade com entradas de manifesto que nao possuem a propriedade opcional `FriendlyName`, como `Local State`.
 
-## Selecoes suportadas
-
-### Somente Vivaldi
+## Teste Vivaldi
 ```powershell
 pwsh -File .\BrowserProfileSync.ps1 restore `
     -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
     -Browser Vivaldi
 ```
 
-### Somente um perfil fisico do Edge
+## Teste de um perfil do Edge
 ```powershell
 pwsh -File .\BrowserProfileSync.ps1 restore `
     -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
@@ -19,30 +17,4 @@ pwsh -File .\BrowserProfileSync.ps1 restore `
     -Profile "Profile 1"
 ```
 
-### Todo o Edge
-```powershell
-pwsh -File .\BrowserProfileSync.ps1 restore `
-    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
-    -Browser Edge
-```
-
-### Tudo que existir no backup
-```powershell
-pwsh -File .\BrowserProfileSync.ps1 restore `
-    -Backup D:\BrowserProfileSync\XPS-20261123-141000 `
-    -Browser All
-```
-
-## Politica de Local State
-- Restore do navegador inteiro: inclui `Local State`.
-- Restore de apenas um perfil: exclui `Local State`, evitando alterar o cadastro e os nomes dos demais perfis.
-
-## Seguranca
-- A versao 0.3.0 e dry-run only.
-- Nao existe `-Apply`.
-- Nao copia, substitui nem remove dados.
-- Detecta processos somente dos navegadores selecionados.
-- Mostra origem, destino, itens, arquivos e tamanho planejados.
-- `-Profile` exige um `-Browser` explicito.
-
-O restore real ficara para uma versao posterior, depois da validacao dos planos seletivos.
+A versao continua dry-run only, sem `-Apply` e sem modificacao dos perfis.

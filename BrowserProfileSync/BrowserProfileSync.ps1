@@ -16,7 +16,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $Script:AppName='BrowserProfileSync'
-$Script:Version='0.3.0'
+$Script:Version='0.3.0.1'
 
 function Write-BpsHeader {
     Write-Host ''
@@ -170,10 +170,14 @@ function Invoke-BpsRestorePreview {
                 $destination=Join-Path $definition.UserData (Join-Path ([string]$item.Profile) ([string]$item.Item))
             }
             $source=Resolve-BpsBackupItemPath -Manifest $manifest -Item $item -CurrentBackupRoot $root
+            $friendlyName=$null
+            if($item.PSObject.Properties.Name -contains 'FriendlyName'){
+                $friendlyName=[string]$item.FriendlyName
+            }
             $selected+=[pscustomobject]@{
                 Browser=$definition.ManifestName
                 Profile=[string]$item.Profile
-                FriendlyName=[string]$item.FriendlyName
+                FriendlyName=$friendlyName
                 Item=[string]$item.Item
                 Source=$source
                 Destination=$destination
