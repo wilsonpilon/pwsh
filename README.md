@@ -21,12 +21,22 @@ Este repositório reúne exemplos práticos, scripts úteis e guias para trabalh
 
 | Script | Descricao |
 |--------|-----------|
+| [Get-Scoop.ps1](get-scoop.ps1) | Instala o Scoop e o Git, se necessario, adiciona os buckets principais e atualiza o Scoop e os indices dos buckets. Nao remove o cache de downloads nem atualiza os aplicativos instalados. |
+| [Get-Starship.ps1](Get-Starship.ps1) | Instala o Starship, salva os presets oficiais disponiveis localmente e permite escolher um tema (Tokyo Night por padrao). Configura o perfil PowerShell de todos os hosts e cria backups antes de alterar perfis ou a configuracao existente. Os presets ficam em `~/.config/starship-presets`; selecione uma Nerd Font no Windows Terminal para exibir os icones. |
 | [select-winget-upgrades.ps1](select-winget-upgrades.ps1) | Update seletivo: detecta atualizacoes do Winget e/ou Scoop, exibe menu e lista com checkboxes e atualiza os pacotes escolhidos um a um. |
 | [Get-JetBrains.ps1](Get-JetBrains.ps1) | Instala IDEs JetBrains via Winget. |
 | [scoop-nerd-fonts.ps1](scoop-nerd-fonts.ps1) | Instala todas as Nerd Fonts disponiveis no bucket do Scoop. |
-| [install-NerdFonts.ps1](install-NerdFonts.ps1) | Instala as Nerd Fonts `NF-Mono` via Scoop, com fallback para Winget. |
+| [install-NerdFonts.ps1](install-NerdFonts.ps1) | Instala as Nerd Fonts `NF-Mono` via Scoop, com fallback para Winget. Se uma fonte estiver bloqueada, oferece recuperar as Nerd Fonts do usuário instaladas pelo Scoop: para o FontCache, limpa seu cache e reinstala essas fontes. Use `.\install-NerdFonts.ps1 -Repair` para iniciar essa recuperação manualmente. A operação afeta o cache de todos os usuários e exige confirmação e autorização de administrador; fontes globais exigem recuperação manual. Aplicativos que usam as fontes podem precisar ser fechados. Pacotes que não contêm arquivos Mono são informados como falhas, mesmo se o Scoop indicar sucesso. |
 | [Sys-Internals.ps1](Sys-Internals.ps1) | Placeholder para automatizar instalacao de Sysinternals. |
 | [SysInternals-Frontend.ps1](SysInternals-Frontend.ps1) | Frontend em modo texto (estilo MS-DOS) para a suite SysInternals: catalogo por categorias sincronizado com a documentacao oficial, resumo e parametros de cada ferramenta, execucao, ajuda local (.chm) e online, instalacao e configuracao. Aceita `--Help`, `--Run`, `--Download`, `--Configure`, `--Update`, `--List`, `--Docs` e `--Path`. |
+
+Para configurar ou trocar o tema do Starship, execute `.\Get-Starship.ps1` e escolha
+um numero; Enter seleciona Tokyo Night e `Q` cancela. Os presets sao extraidos do
+proprio Starship e mantidos localmente. A configuracao ativa e `~/.config/starship.toml`,
+ou o caminho absoluto definido em `STARSHIP_CONFIG`. O perfil compartilhado e
+configurado para a versao atual do PowerShell; abra outro terminal para carrega-lo.
+Inicializacoes personalizadas de outros prompts nos perfis especificos podem
+sobrescrever o Starship e precisam ser ajustadas manualmente.
 
 ### 💾 Disco e Arquivos
 

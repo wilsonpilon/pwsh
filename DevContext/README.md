@@ -1,26 +1,43 @@
-# DevContext 0.3.2 Final
+# DevContext 0.3.4
 
-Versao final da sessao, reescrita sem minificacao intencional. Preserva `%LOCALAPPDATA%\DevContext\config.json` e `identities.json`.
+Correcoes principais:
 
-## Validacao inicial
+- `doctor` nao acessa `.Source` quando o comando nao existe;
+- `Convert-Origin` corrigido, sem HTML corrompido;
+- `adopt` completo para repositorios existentes;
+- preserva `%LOCALAPPDATA%\DevContext\identities.json`;
+- nao faz commit nem push.
 
-```powershell
-.\dev.ps1 identity-test
-.\dev.ps1 identity-verify
-```
+## Atualizar
 
-## Ajuste da conta Enterprise
+Substitua `DevContext.ps1` e `dev.ps1`.
+
+## Corrigir Enterprise
 
 ```powershell
 .\dev.ps1 identity-setup -Identity Enterprise
 ```
 
-Use GitHub e GitHub Copilot `barneycindumel`.
+Use GitHub e Copilot `barneycindumel` e alias `github.com-cindumel`.
 
-## Corrigir o projeto existente sem recria-lo
+## Validar
 
 ```powershell
-.\Update-BrowserProfileSync.ps1
+.\dev.ps1 doctor
+.\dev.ps1 identity-test
+.\dev.ps1 identity-verify -Identity Enterprise
 ```
 
-O atualizador corrige `.project-context.json` e recria `Start-Dev.ps1`.
+## Adotar CinduOrion
+
+```powershell
+.\dev.ps1 adopt -ProjectPath E:\cinduorion -ContextModel Enterprise-Enterprise
+```
+
+Automatizado:
+
+```powershell
+.\dev.ps1 adopt -ProjectPath E:\cinduorion -ContextModel Enterprise-Enterprise -FixRemote -OpenCode
+```
+
+`dev.ps1` e apenas o wrapper curto. Ele encaminha `dev.ps1 adopt ...` para `DevContext.ps1 -Command adopt ...`.

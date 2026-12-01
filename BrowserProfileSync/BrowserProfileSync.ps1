@@ -1,277 +1,38 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)]
-    [ValidateSet('restore','help')]
-    [string]$Command='help',
-
-    [string]$Backup,
-
-    [ValidateSet('All','Edge','Chrome','Vivaldi')]
-    [string]$Browser='All',
-
-    [string]$Profile,
-
-    [switch]$Apply
+ [Parameter(Position=0)][ValidateSet('doctor','config','backup','verify','list','status','retention','restore','help')][string]$Command='help',
+ [string]$Destination,[string]$Backup,[ValidateRange(1,999)][int]$Keep=3,[switch]$Apply,
+ [ValidateSet('All','Edge','Chrome','Vivaldi')][string]$Browser='All',[string]$Profile
 )
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-$Script:AppName='BrowserProfileSync'
-$Script:Version='0.3.1.1'
-
-function Write-BpsHeader {
-    Write-Host ''
-    Write-Host "$Script:AppName $Script:Version" -ForegroundColor Cyan
-    Write-Host ('='*60) -ForegroundColor DarkGray
-    Write-Host ''
+$Script:AppName='BrowserProfileSync';$Script:Version='0.3.2'
+function H{Write-Host '';Write-Host "$Script:AppName $Script:Version" -ForegroundColor Cyan;Write-Host ('='*60) -ForegroundColor DarkGray;Write-Host ''}
+function W{param([string]$N,[ValidateSet('PASS','WARN','FAIL','INFO')][string]$R,[string]$D='');$c=switch($R){PASS{'Green'}WARN{'Yellow'}FAIL{'Red'}INFO{'Cyan'}};Write-Host ('{0,-40}'-f$N) -NoNewline;Write-Host ('{0,-8}'-f"[$R]") -ForegroundColor $c;if($D){Write-Host (' '*42+$D) -ForegroundColor DarkGray}}
+function F{param([int64]$B);if($B-ge 1GB){'{0:N2} GB'-f($B/1GB)}elseif($B-ge 1MB){'{0:N2} MB'-f($B/1MB)}elseif($B-ge 1KB){'{0:N2} KB'-f($B/1KB)}else{"$B B"}}
+function BI{param([ValidateSet('Edge','Chrome','Vivaldi')]$B);$la=[Environment]::GetFolderPath('LocalApplicationData');$pf=[Environment]::GetFolderPath('ProgramFiles');$px=[Environment]::GetFolderPath('ProgramFilesX86');switch($B){Edge{$n='Microsoft Edge';$p='msedge';$u=Join-Path $la 'Microsoft\Edge\User Data';$c=@((Join-Path $pf 'Microsoft\Edge\Application\msedge.exe'),(Join-Path $px 'Microsoft\Edge\Application\msedge.exe'))}Chrome{$n='Google Chrome';$p='chrome';$u=Join-Path $la 'Google\Chrome\User Data';$c=@((Join-Path $pf 'Google\Chrome\Application\chrome.exe'),(Join-Path $px 'Google\Chrome\Application\chrome.exe'),(Join-Path $la 'Google\Chrome\Application\chrome.exe'))}Vivaldi{$n='Vivaldi';$p='vivaldi';$u=Join-Path $la 'Vivaldi\User Data';$c=@((Join-Path $la 'Vivaldi\Application\vivaldi.exe'),(Join-Path $pf 'Vivaldi\Application\vivaldi.exe'),(Join-Path $px 'Vivaldi\Application\vivaldi.exe'))}};$e=$c|?{Test-Path -LiteralPath $_ -PathType Leaf}|select -First 1;[pscustomobject]@{Key=$B;Name=$n;Process=$p;UserData=$u;Exists=(Test-Path -LiteralPath $u -PathType Container);Exe=$e;Version=$(if($e){(Get-Item $e).VersionInfo.ProductVersion}else{$null})}}
+function Profiles{param([ValidateSet('Edge','Chrome','Vivaldi')]$B);$i=BI $B;if(-not$i.Exists){return @()};$names=@{};$ls=Join-Path $i.UserData 'Local State';if(Test-Path $ls){try{$j=gc $ls -Raw -Encoding UTF8|ConvertFrom-Json;foreach($p in $j.profile.info_cache.PSObject.Properties){if($p.Value.name){$names[$p.Name]=[string]$p.Value.name}}}catch{}};@(gci $i.UserData -Directory -ErrorAction SilentlyContinue|?{$_.Name-eq'Default'-or$_.Name-match'^Profile [0-9]+$'}|sort Name|%{[pscustomobject]@{DirectoryName=$_.Name;FriendlyName=$(if($names.ContainsKey($_.Name)){$names[$_.Name]}else{$null});Path=$_.FullName}})}
+function Running{param([string[]]$Keys=@('Edge','Chrome','Vivaldi'));$r=@();foreach($b in $Keys){$i=BI $b;$p=@(Get-Process $i.Process -ErrorAction SilentlyContinue);if($p.Count){$r+=[pscustomobject]@{Name=$i.Name;Count=$p.Count}}};@($r)}
+function Items{param($P);@('IndexedDB','Local Storage','Session Storage','WebStorage','Service Worker','Network\Cookies','History','Login Data','Web Data','Favicons','Preferences','Secure Preferences')|%{$s=Join-Path $P.Path $_;if(Test-Path $s){[pscustomobject]@{Relative=$_;Source=$s}}}}
+function Metrics{param([string]$P);if(Test-Path $P -PathType Leaf){$x=gi $P;return [pscustomobject]@{Files=[int64]1;Bytes=[int64]$x.Length}};$m=gci $P -File -Recurse -Force|measure Length -Sum;[pscustomobject]@{Files=[int64]$m.Count;Bytes=[int64]$(if($m.Sum){$m.Sum}else{0})}}
+function Hashes{param([string]$P);$base=if(Test-Path $P -PathType Container){$P}else{Split-Path $P};$fs=if(Test-Path $P -PathType Leaf){@(gi $P)}else{@(gci $P -File -Recurse -Force)};@($fs|%{$rel=if(Test-Path $P -PathType Leaf){$_.Name}else{$_.FullName.Substring($base.Length).TrimStart([char[]]@('\','/'))};$h=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToUpperInvariant();[pscustomobject]@{Path=$rel;Bytes=[int64]$_.Length;SHA256=$h}}|sort Path)}
+function CopyV{param($S,$T);$par=Split-Path $T;if(-not(Test-Path $par)){mkdir $par -Force|Out-Null};if(Test-Path $T){rm $T -Recurse -Force};if(Test-Path $S -PathType Container){mkdir $T -Force|Out-Null;gci $S -Force|cp -Destination $T -Recurse -Force}else{cp $S $T -Force};$a=Metrics $S;$b=Metrics $T;if($a.Files-ne$b.Files-or$a.Bytes-ne$b.Bytes){throw "Verification failed: $S"};$b}
+function CP{Join-Path (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'BrowserProfileSync') 'config.json'}
+function CFG{$p=CP;if(Test-Path $p){gc $p -Raw -Encoding UTF8|ConvertFrom-Json}else{$null}}
+function Root{if($Destination){$Destination}else{$c=CFG;if($c){[string]$c.BackupRoot}else{$null}}}
+function Inventory{$base=Root;if(-not$base-or-not(Test-Path $base)){return @()};$r=@();foreach($d in gci $base -Directory|sort LastWriteTime -Descending){$m=Join-Path $d.FullName 'manifest.json';$ip=Join-Path $d.FullName 'manifest.incomplete.json';if(Test-Path $m){try{$j=gc $m -Raw|ConvertFrom-Json;$r+=[pscustomobject]@{Name=$d.Name;Path=$d.FullName;Version=[string]$j.ApplicationVersion;Integrity=[string]$j.Verification;Files=[int64]$j.TotalFiles;Bytes=[int64]$j.TotalBytes;Status=[string]$j.Status;Timestamp=$d.LastWriteTime}}catch{}}elseif(Test-Path $ip){$r+=[pscustomobject]@{Name=$d.Name;Path=$d.FullName;Version='?';Integrity='?';Files=0;Bytes=0;Status='Incomplete';Timestamp=$d.LastWriteTime}}};@($r|sort Timestamp -Descending)}
+function Config{H;if(-not$Destination){$c=CFG;if($c){W Configuration PASS 'Persistent configuration loaded.';W 'Backup root' INFO $c.BackupRoot;W 'Config path' INFO (CP);return 0};W Configuration WARN 'No configuration.';return 40};if(-not(Test-Path $Destination -PathType Container)){W Configuration FAIL 'Destination folder does not exist.';return 41};$p=CP;$d=Split-Path $p;if(-not(Test-Path $d)){mkdir $d -Force|Out-Null};[ordered]@{SchemaVersion=1;BackupRoot=(Resolve-Path $Destination).Path;Verification='SHA256';Browsers=@('Edge','Vivaldi')}|ConvertTo-Json|sc $p -Encoding UTF8;W Configuration PASS 'Persistent configuration saved.';W 'Backup root' INFO (Resolve-Path $Destination).Path;return 0}
+function Doctor{H;$r=@(Running);foreach($b in @('Edge','Chrome','Vivaldi')){$i=BI $b;if($i.Exe){W $i.Name PASS "Version $($i.Version) | $($i.Exe)"}else{W $i.Name WARN 'Not detected.'}};if($r.Count){W 'Backup readiness' WARN 'BLOCKED';$r|%{W "  $($_.Name)" INFO "$($_.Count) process(es)"}}else{W 'Backup readiness' PASS 'READY'};0}
+function BackupCmd{H;$r=@(Running);if($r.Count){W Backup FAIL 'BLOCKED: close browsers.';return 20};$base=Root;if(-not$base-or-not(Test-Path $base -PathType Container)){W 'Backup root' FAIL 'Configure destination first.';return 21};$root=Join-Path (Resolve-Path $base).Path "$([Environment]::MachineName)-$(Get-Date -Format yyyyMMdd-HHmmss)";mkdir $root|Out-Null;$entries=@();[int64]$fc=0;[int64]$bc=0;foreach($b in @('Edge','Chrome','Vivaldi')){$i=BI $b;if(-not$i.Exists){continue};$br=Join-Path $root ('Browsers\'+($i.Name-replace'[^A-Za-z0-9._-]','_'));$ls=Join-Path $i.UserData 'Local State';if(Test-Path $ls){$t=Join-Path $br 'Local State';$m=CopyV $ls $t;$h=Hashes $t;$fc+=$m.Files;$bc+=$m.Bytes;$entries+=[pscustomobject]@{Browser=$i.Name;Profile=$null;Item='Local State';Target=$t;Files=$m.Files;Bytes=$m.Bytes;Hashes=$h}};foreach($p in @(Profiles $b)){foreach($x in @(Items $p)){$t=Join-Path $br "Profiles\$($p.DirectoryName)\$($x.Relative)";$m=CopyV $x.Source $t;$h=Hashes $t;$fc+=$m.Files;$bc+=$m.Bytes;$entries+=[pscustomobject]@{Browser=$i.Name;Profile=$p.DirectoryName;FriendlyName=$p.FriendlyName;Item=$x.Relative;Target=$t;Files=$m.Files;Bytes=$m.Bytes;Hashes=$h}}}};$man=[ordered]@{SchemaVersion=2;Application=$Script:AppName;ApplicationVersion=$Script:Version;Computer=[Environment]::MachineName;BackupRoot=$root;Status='Complete';Verification='SHA256';TotalFiles=$fc;TotalBytes=$bc;Items=$entries};$man|ConvertTo-Json -Depth 10|sc (Join-Path $root 'manifest.json') -Encoding UTF8;W Backup PASS 'Backup completed with SHA-256.';W 'Backup folder' INFO $root;W 'Files copied' INFO $fc;W 'Data copied' INFO (F $bc);0}
+function Remap{param($M,$I,$R);$t=[string]$I.Target;if(-not$t){$t=[string]$I.Destination};$rr=[string]$M.BackupRoot;if($t.StartsWith($rr,[StringComparison]::OrdinalIgnoreCase)){$rel=$t.Substring($rr.Length).TrimStart([char[]]@('\','/'));return Join-Path $R $rel};$t}
+function CheckItem{param($I,$P);if(-not(Test-Path $P)){return $false};$a=@(Hashes $P);$e=@($I.Hashes);if($e.Count-eq0){$m=Metrics $P;return $m.Files-eq[int64]$I.Files-and$m.Bytes-eq[int64]$I.Bytes};if($a.Count-ne$e.Count){return $false};$map=@{};$e|%{$map[[string]$_.Path]=[string]$_.SHA256};foreach($h in $a){if(-not$map.ContainsKey([string]$h.Path)-or$map[[string]$h.Path]-ne[string]$h.SHA256){return $false}};$true}
+function VerifyCmd{H;if(-not$Backup-or-not(Test-Path $Backup)){W Verify FAIL 'Provide valid -Backup.';return 30};$root=(Resolve-Path $Backup).Path;$m=gc (Join-Path $root 'manifest.json') -Raw|ConvertFrom-Json;$bad=@();[int64]$fc=0;[int64]$bc=0;foreach($i in @($m.Items)){$p=Remap $m $i $root;if(-not(CheckItem $i $p)){$bad+=$p}else{$fc+=[int64]$i.Files;$bc+=[int64]$i.Bytes}};if($bad.Count){W Verify FAIL "$($bad.Count) problem(s).";$bad|select -First 20|%{W Problem WARN $_};return 35};W Verify PASS 'All hashes match.';W 'Files verified' INFO $fc;W 'Data verified' INFO (F $bc);0}
+function ListCmd{H;$r=@(Inventory);W 'Backup root' INFO (Root);$r|%{W $_.Name $(if($_.Status-eq'Complete'){'PASS'}else{'WARN'}) "Version $($_.Version) | $($_.Integrity) | $($_.Files) files | $(F $_.Bytes) | $($_.Status)"};W 'Backups found' INFO $r.Count;0}
+function StatusCmd{H;$r=@(Inventory);W 'Backup root' INFO (Root);W Backups INFO $r.Count;if($r.Count){W Latest PASS $r[0].Name;W 'Latest version' INFO $r[0].Version;W 'Latest integrity' INFO $r[0].Integrity};$run=@(Running);if($run.Count){W 'Next backup' WARN BLOCKED}else{W 'Next backup' PASS READY};0}
+function RetentionCmd{H;$base=(Resolve-Path (Root)).Path.TrimEnd('\');$r=@(Inventory|?{$_.Status-eq'Complete'}|sort Timestamp -Descending);W Mode $(if($Apply){'WARN'}else{'INFO'}) $(if($Apply){'APPLY'}else{'SIMULATION'});if($r.Count-le$Keep){W Result PASS 'Nothing to remove.';return 0};$keep=@($r|select -First $Keep);$del=@($r|select -Skip $Keep);$keep|%{W $_.Name PASS 'Will keep'};$del|%{W $_.Name WARN $(if($Apply){'Will remove'}else{'Would remove'})};if(-not$Apply){W 'Deletion performed' PASS NO;return 0};$latest=$r[0].Path.TrimEnd('\');foreach($x in $del){$p=(Resolve-Path $x.Path).Path.TrimEnd('\');if((Split-Path $p)-ne$base-or$p-eq$base-or$p-eq$latest){throw "Retention safety check failed: $p"};rm $p -Recurse -Force;W $x.Name PASS Deleted};0}
+function RestoreCmd{
+ H;if(-not$Backup-or-not(Test-Path $Backup)){W Restore FAIL 'Provide valid -Backup.';return 70};if($Profile-and$Browser-eq'All'){W Selection FAIL '-Profile requires explicit -Browser.';return 72};$root=(Resolve-Path $Backup).Path;$mp=Join-Path $root 'manifest.json';if(-not(Test-Path $mp)){W Manifest FAIL 'manifest.json not found.';return 73};$m=gc $mp -Raw|ConvertFrom-Json;if($m.Status-ne'Complete'){W Manifest FAIL 'Backup is not Complete.';return 74};$keys=if($Browser-eq'All'){@('Edge','Chrome','Vivaldi')}else{@($Browser)};$run=@(Running $keys);W Mode $(if($Apply){'WARN'}else{'INFO'}) $(if($Apply){'APPLY'}else{'DRY-RUN'});if($run.Count){W 'Restore readiness' WARN BLOCKED;$run|%{W "  $($_.Name)" INFO "$($_.Count) process(es)"}}else{W 'Restore readiness' PASS READY};$sel=@();foreach($k in $keys){$bi=BI $k;$its=@($m.Items|?{$_.Browser-eq$bi.Name});if($Profile){$its=@($its|?{$_.Profile-eq$Profile})};foreach($i in $its){if($Profile-and-not$i.Profile){continue};$dst=if($i.Profile){Join-Path $bi.UserData (Join-Path ([string]$i.Profile) ([string]$i.Item))}else{Join-Path $bi.UserData ([string]$i.Item)};$sel+=[pscustomobject]@{Browser=$bi.Name;Profile=[string]$i.Profile;Item=[string]$i.Item;Source=(Remap $m $i $root);Destination=$dst;Files=[int64]$i.Files;Bytes=[int64]$i.Bytes;ManifestItem=$i}}};if(-not$sel.Count){W Selection FAIL 'No matching items.';return 75};$sel|%{W "$($_.Browser) / $($_.Profile) / $($_.Item)" INFO $_.Destination};W 'Items selected' INFO $sel.Count;W 'Files planned' INFO (($sel|measure Files -Sum).Sum);W 'Data planned' INFO (F (($sel|measure Bytes -Sum).Sum));W 'Local State policy' INFO $(if($Profile){'Excluded for single-profile restore.'}else{'Included for whole-browser restore.'});if(-not$Apply){W 'Changes performed' PASS NO;return 0};if($run.Count){W Restore FAIL 'Apply blocked: browser processes running.';return 76};foreach($x in $sel){if(-not(CheckItem $x.ManifestItem $x.Source)){W $x.Item FAIL 'Source integrity failed.';return 78}};W 'Backup source integrity' PASS 'All selected items validated.';$safe=Join-Path (Split-Path $root) "_PreRestore\$([Environment]::MachineName)-$(Get-Date -Format yyyyMMdd-HHmmss)";mkdir $safe -Force|Out-Null;$si=@();foreach($x in $sel){if(Test-Path $x.Destination){$rel=Join-Path ($x.Browser-replace'[^A-Za-z0-9._-]','_') $(if($x.Profile){Join-Path $x.Profile $x.Item}else{Join-Path '_BrowserMetadata' $x.Item});$st=Join-Path $safe $rel;$par=Split-Path $st;if(-not(Test-Path $par)){mkdir $par -Force|Out-Null};if(Test-Path $x.Destination -PathType Container){mkdir $st -Force|Out-Null;gci $x.Destination -Force|cp -Destination $st -Recurse -Force}else{cp $x.Destination $st -Force};$si+=[pscustomobject]@{Original=$x.Destination;SafetyCopy=$st}}};[ordered]@{Application=$Script:AppName;ApplicationVersion=$Script:Version;SourceBackup=$root;Browser=$Browser;Profile=$Profile;Items=$si}|ConvertTo-Json -Depth 6|sc (Join-Path $safe 'prerestore-manifest.json') -Encoding UTF8;W 'Preventive backup' PASS $safe;foreach($x in $sel){CopyV $x.Source $x.Destination|Out-Null;if(-not(CheckItem $x.ManifestItem $x.Destination)){W $x.Item FAIL 'Post-restore verification failed.';return 79};W $x.Item PASS 'Restored and verified.'};W Restore PASS 'Selected data restored and verified.';W 'Rollback source' INFO $safe;0
 }
-
-function Write-BpsCheck {
-    param(
-        [string]$Name,
-        [ValidateSet('PASS','WARN','FAIL','INFO')][string]$Result,
-        [string]$Detail=''
-    )
-    $color=switch($Result){
-        'PASS'{'Green'}
-        'WARN'{'Yellow'}
-        'FAIL'{'Red'}
-        'INFO'{'Cyan'}
-    }
-    Write-Host ('{0,-40}' -f $Name) -NoNewline
-    Write-Host ('{0,-8}' -f "[$Result]") -ForegroundColor $color
-    if(-not [string]::IsNullOrWhiteSpace($Detail)){
-        Write-Host (' '*42+$Detail) -ForegroundColor DarkGray
-    }
-}
-
-function Format-BpsSize {
-    param([int64]$Bytes)
-    if($Bytes-ge 1GB){return '{0:N2} GB' -f ($Bytes/1GB)}
-    if($Bytes-ge 1MB){return '{0:N2} MB' -f ($Bytes/1MB)}
-    if($Bytes-ge 1KB){return '{0:N2} KB' -f ($Bytes/1KB)}
-    return "$Bytes B"
-}
-
-function Get-BpsBrowserDefinition {
-    param([ValidateSet('Edge','Chrome','Vivaldi')][string]$Key)
-    $local=[Environment]::GetFolderPath('LocalApplicationData')
-    switch($Key){
-        'Edge' {return [pscustomobject]@{Key='Edge';ManifestName='Microsoft Edge';Process='msedge';UserData=(Join-Path $local 'Microsoft\Edge\User Data')}}
-        'Chrome' {return [pscustomobject]@{Key='Chrome';ManifestName='Google Chrome';Process='chrome';UserData=(Join-Path $local 'Google\Chrome\User Data')}}
-        'Vivaldi' {return [pscustomobject]@{Key='Vivaldi';ManifestName='Vivaldi';Process='vivaldi';UserData=(Join-Path $local 'Vivaldi\User Data')}}
-    }
-}
-
-function Get-BpsSelectedDefinitions {
-    if($Browser-eq'All'){
-        return @(
-            Get-BpsBrowserDefinition Edge
-            Get-BpsBrowserDefinition Chrome
-            Get-BpsBrowserDefinition Vivaldi
-        )
-    }
-    return @(Get-BpsBrowserDefinition $Browser)
-}
-
-function Resolve-BpsBackupItemPath {
-    param($Manifest,$Item,[string]$CurrentBackupRoot)
-    $target=[string]$Item.Target
-    if([string]::IsNullOrWhiteSpace($target)){$target=[string]$Item.Destination}
-    if([string]::IsNullOrWhiteSpace($target)){return $null}
-    $recorded=[string]$Manifest.BackupRoot
-    if(-not [string]::IsNullOrWhiteSpace($recorded)-and $target.StartsWith($recorded,[StringComparison]::OrdinalIgnoreCase)){
-        $relative=$target.Substring($recorded.Length).TrimStart([char[]]@('\','/'))
-        return (Join-Path $CurrentBackupRoot $relative)
-    }
-    return $target
-}
-
-function Get-BpsFileInventory {
-    param([Parameter(Mandatory)][string]$Path)
-    $base=if(Test-Path -LiteralPath $Path -PathType Container){$Path}else{Split-Path -Parent $Path}
-    $files=if(Test-Path -LiteralPath $Path -PathType Leaf){@(Get-Item -LiteralPath $Path)}else{@(Get-ChildItem -LiteralPath $Path -File -Recurse -Force -ErrorAction Stop)}
-    $rows=@()
-    foreach($file in $files){
-        $relative=if(Test-Path -LiteralPath $Path -PathType Leaf){$file.Name}else{$file.FullName.Substring($base.Length).TrimStart([char[]]@('\','/'))}
-        $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
-        $rows+=[pscustomobject]@{Path=$relative;Bytes=[int64]$file.Length;SHA256=$hash}
-    }
-    return @($rows|Sort-Object Path)
-}
-
-function Test-BpsManifestItemHash {
-    param([Parameter(Mandatory)]$Item,[Parameter(Mandatory)][string]$Source)
-    if(-not(Test-Path -LiteralPath $Source)){return $false}
-    $expected=@($Item.Hashes)
-    if($expected.Count-eq 0){
-        $files=if(Test-Path -LiteralPath $Source -PathType Leaf){1}else{@(Get-ChildItem -LiteralPath $Source -File -Recurse -Force).Count}
-        $bytes=if(Test-Path -LiteralPath $Source -PathType Leaf){[int64](Get-Item -LiteralPath $Source).Length}else{[int64]((Get-ChildItem -LiteralPath $Source -File -Recurse -Force|Measure-Object Length -Sum).Sum)}
-        return ($files-eq[int64]$Item.Files-and$bytes-eq[int64]$Item.Bytes)
-    }
-    $actual=@(Get-BpsFileInventory -Path $Source)
-    if($actual.Count-ne$expected.Count){return $false}
-    $map=@{}
-    foreach($hash in $expected){$map[[string]$hash.Path]=[string]$hash.SHA256}
-    foreach($hash in $actual){
-        if(-not$map.ContainsKey([string]$hash.Path)){return $false}
-        if($map[[string]$hash.Path]-ne[string]$hash.SHA256){return $false}
-    }
-    return $true
-}
-
-function Copy-BpsRestoreObject {
-    param([Parameter(Mandatory)][string]$Source,[Parameter(Mandatory)][string]$Destination)
-    $parent=Split-Path -Parent $Destination
-    if(-not(Test-Path -LiteralPath $parent -PathType Container)){New-Item -ItemType Directory -Path $parent -Force|Out-Null}
-    if(Test-Path -LiteralPath $Destination){Remove-Item -LiteralPath $Destination -Recurse -Force -ErrorAction Stop}
-    if(Test-Path -LiteralPath $Source -PathType Container){
-        New-Item -ItemType Directory -Path $Destination -Force|Out-Null
-        Get-ChildItem -LiteralPath $Source -Force|Copy-Item -Destination $Destination -Recurse -Force -ErrorAction Stop
-    }else{
-        Copy-Item -LiteralPath $Source -Destination $Destination -Force -ErrorAction Stop
-    }
-}
-
-function Invoke-BpsRestorePreview {
-    Write-BpsHeader
-    Write-Host 'Restore preview'
-    Write-Host '---------------' -ForegroundColor DarkGray
-
-    if([string]::IsNullOrWhiteSpace($Backup)){Write-BpsCheck 'Restore' 'FAIL' 'Use -Backup <backup-folder>.';return 70}
-    if(-not(Test-Path -LiteralPath $Backup -PathType Container)){Write-BpsCheck 'Restore' 'FAIL' "Backup folder does not exist: $Backup";return 71}
-    if(-not [string]::IsNullOrWhiteSpace($Profile)-and $Browser-eq'All'){Write-BpsCheck 'Selection' 'FAIL' '-Profile requires one explicit -Browser.';return 72}
-
-    $root=(Resolve-Path -LiteralPath $Backup).Path
-    $manifestPath=Join-Path $root 'manifest.json'
-    if(-not(Test-Path -LiteralPath $manifestPath -PathType Leaf)){Write-BpsCheck 'Manifest' 'FAIL' 'manifest.json not found.';return 73}
-
-    $manifest=Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8|ConvertFrom-Json
-    if([string]$manifest.Status-ne'Complete'){Write-BpsCheck 'Manifest' 'FAIL' "Backup status is not Complete: $($manifest.Status)";return 74}
-
-    Write-BpsCheck 'Mode' $(if($Apply){'WARN'}else{'INFO'}) $(if($Apply){'APPLY - selected profile data will be replaced.'}else{'DRY-RUN ONLY - no profile data will be modified.'})
-    Write-BpsCheck 'Backup' 'PASS' $root
-    Write-BpsCheck 'Backup version' 'INFO' ([string]$manifest.ApplicationVersion)
-    Write-BpsCheck 'Integrity' 'INFO' ([string]$manifest.Verification)
-    Write-BpsCheck 'Browser selection' 'INFO' $Browser
-    Write-BpsCheck 'Profile selection' 'INFO' $(if([string]::IsNullOrWhiteSpace($Profile)){'All profiles in selected browser(s)'}else{$Profile})
-
-    $definitions=@(Get-BpsSelectedDefinitions)
-    $running=@()
-    foreach($definition in $definitions){
-        $processes=@(Get-Process -Name $definition.Process -ErrorAction SilentlyContinue)
-        if($processes.Count){$running+=[pscustomobject]@{Name=$definition.ManifestName;Count=$processes.Count}}
-    }
-    if($running.Count){
-        Write-BpsCheck 'Restore readiness' 'WARN' 'BLOCKED: selected browser processes are running.'
-        foreach($entry in $running){Write-BpsCheck "  $($entry.Name)" 'INFO' "$($entry.Count) process(es)"}
-    }else{Write-BpsCheck 'Restore readiness' 'PASS' 'READY for a future applied restore.'}
-
-    $selected=@()
-    foreach($definition in $definitions){
-        $browserItems=@($manifest.Items|Where-Object{[string]$_.Browser-eq$definition.ManifestName})
-        if(-not [string]::IsNullOrWhiteSpace($Profile)){$browserItems=@($browserItems|Where-Object{[string]$_.Profile-eq$Profile})}
-        foreach($item in $browserItems){
-            if([string]::IsNullOrWhiteSpace([string]$item.Profile)){
-                if(-not [string]::IsNullOrWhiteSpace($Profile)){continue}
-                $destination=Join-Path $definition.UserData ([string]$item.Item)
-            }else{$destination=Join-Path $definition.UserData (Join-Path ([string]$item.Profile) ([string]$item.Item))}
-            $source=Resolve-BpsBackupItemPath -Manifest $manifest -Item $item -CurrentBackupRoot $root
-            $friendlyName=$null
-            if($item.PSObject.Properties.Name -contains 'FriendlyName'){$friendlyName=[string]$item.FriendlyName}
-            $selected+=[pscustomobject]@{Browser=$definition.ManifestName;Profile=[string]$item.Profile;FriendlyName=$friendlyName;Item=[string]$item.Item;Source=$source;Destination=$destination;Files=[int64]$item.Files;Bytes=[int64]$item.Bytes}
-        }
-    }
-
-    if(-not $selected.Count){Write-BpsCheck 'Selection' 'FAIL' 'No manifest items match the requested browser/profile.';return 75}
-
-    Write-Host ''
-    Write-Host 'Restore plan'
-    Write-Host '------------' -ForegroundColor DarkGray
-    $groups=$selected|Group-Object Browser,Profile
-    foreach($group in $groups){
-        $first=$group.Group[0]
-        $label=$first.Browser
-        if(-not [string]::IsNullOrWhiteSpace($first.Profile)){$label+=" / $($first.Profile)";if(-not [string]::IsNullOrWhiteSpace($first.FriendlyName)){$label+=" - $($first.FriendlyName)"}}else{$label+=' / browser metadata'}
-        $groupBytes=[int64](($group.Group|Measure-Object Bytes -Sum).Sum)
-        $groupFiles=[int64](($group.Group|Measure-Object Files -Sum).Sum)
-        Write-BpsCheck $label 'INFO' "$groupFiles file(s) | $(Format-BpsSize $groupBytes)"
-        foreach($item in $group.Group){Write-BpsCheck "  $($item.Item)" 'INFO' $item.Destination}
-    }
-
-    $totalFiles=[int64](($selected|Measure-Object Files -Sum).Sum)
-    $totalBytes=[int64](($selected|Measure-Object Bytes -Sum).Sum)
-    Write-Host ''
-    Write-BpsCheck 'Items selected' 'INFO' ([string]$selected.Count)
-    Write-BpsCheck 'Files planned' 'INFO' ([string]$totalFiles)
-    Write-BpsCheck 'Data planned' 'INFO' (Format-BpsSize $totalBytes)
-    Write-BpsCheck 'Local State policy' 'INFO' $(if([string]::IsNullOrWhiteSpace($Profile)){'Included for whole-browser restore.'}else{'Excluded for single-profile restore.'})
-
-    if(-not$Apply){Write-BpsCheck 'Changes performed' 'PASS' 'NO - dry-run mode.';return 0}
-    if($running.Count){Write-BpsCheck 'Restore' 'FAIL' 'Apply blocked because selected browser processes are running.';return 76}
-
-    Write-Host ''
-    Write-Host 'Source validation'
-    Write-Host '-----------------' -ForegroundColor DarkGray
-    $manifestItems=@($manifest.Items)
-    foreach($plan in $selected){
-        $manifestItem=$manifestItems|Where-Object{[string]$_.Browser-eq$plan.Browser-and[string]$_.Profile-eq$plan.Profile-and[string]$_.Item-eq$plan.Item}|Select-Object -First 1
-        if($null-eq$manifestItem){Write-BpsCheck $plan.Item 'FAIL' 'Manifest entry not found.';return 77}
-        if(-not(Test-BpsManifestItemHash -Item $manifestItem -Source $plan.Source)){Write-BpsCheck $plan.Item 'FAIL' 'Backup source integrity validation failed.';return 78}
-    }
-    Write-BpsCheck 'Backup source integrity' 'PASS' 'All selected source items validated.'
-
-    $safetyRoot=Join-Path (Split-Path -Parent $root) ("_PreRestore\$([Environment]::MachineName)-$(Get-Date -Format 'yyyyMMdd-HHmmss')")
-    New-Item -ItemType Directory -Path $safetyRoot -Force|Out-Null
-    $safetyItems=@()
-
-    Write-Host ''
-    Write-Host 'Preventive backup'
-    Write-Host '-----------------' -ForegroundColor DarkGray
-    foreach($plan in $selected){
-        if(Test-Path -LiteralPath $plan.Destination){
-            $relative=Join-Path ($plan.Browser-replace'[^A-Za-z0-9._-]','_') $(if([string]::IsNullOrWhiteSpace($plan.Profile)){Join-Path '_BrowserMetadata' $plan.Item}else{Join-Path $plan.Profile $plan.Item})
-            $safeTarget=Join-Path $safetyRoot $relative
-            $safeParent=Split-Path -Parent $safeTarget
-            if(-not(Test-Path -LiteralPath $safeParent)){New-Item -ItemType Directory -Path $safeParent -Force|Out-Null}
-            if(Test-Path -LiteralPath $plan.Destination -PathType Container){New-Item -ItemType Directory -Path $safeTarget -Force|Out-Null;Get-ChildItem -LiteralPath $plan.Destination -Force|Copy-Item -Destination $safeTarget -Recurse -Force -ErrorAction Stop}else{Copy-Item -LiteralPath $plan.Destination -Destination $safeTarget -Force -ErrorAction Stop}
-            $safetyItems+=[pscustomobject]@{Original=$plan.Destination;SafetyCopy=$safeTarget}
-        }
-    }
-    [ordered]@{Application=$Script:AppName;ApplicationVersion=$Script:Version;CreatedUtc=(Get-Date).ToUniversalTime().ToString('o');SourceBackup=$root;Browser=$Browser;Profile=$Profile;Items=$safetyItems}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $safetyRoot 'prerestore-manifest.json') -Encoding UTF8
-    Write-BpsCheck 'Preventive backup' 'PASS' $safetyRoot
-
-    Write-Host ''
-    Write-Host 'Applying restore'
-    Write-Host '----------------' -ForegroundColor DarkGray
-    foreach($plan in $selected){
-        Copy-BpsRestoreObject -Source $plan.Source -Destination $plan.Destination
-        $manifestItem=$manifestItems|Where-Object{[string]$_.Browser-eq$plan.Browser-and[string]$_.Profile-eq$plan.Profile-and[string]$_.Item-eq$plan.Item}|Select-Object -First 1
-        if(-not(Test-BpsManifestItemHash -Item $manifestItem -Source $plan.Destination)){Write-BpsCheck $plan.Item 'FAIL' 'Post-restore verification failed. Preventive backup was preserved.';return 79}
-        Write-BpsCheck $plan.Item 'PASS' 'Restored and verified.'
-    }
-
-    Write-BpsCheck 'Restore' 'PASS' 'Selected browser data restored and verified.'
-    Write-BpsCheck 'Changes performed' 'WARN' 'YES'
-    Write-BpsCheck 'Rollback source' 'INFO' $safetyRoot
-    return 0
-}
-
-function Show-BpsHelp {
-    Write-BpsHeader
-    Write-Host 'Selective restore:'
-    Write-Host '  restore -Backup <folder> -Browser Vivaldi'
-    Write-Host '  restore -Backup <folder> -Browser Edge -Profile "Profile 1"'
-    Write-Host '  restore -Backup <folder> -Browser Edge -Profile "Profile 1" -Apply'
-}
-
-try{
-    switch($Command){
-        'restore' {$code=Invoke-BpsRestorePreview;exit $code}
-        'help' {Show-BpsHelp;exit 0}
-    }
-}catch{
-    Write-Host $_.Exception.Message -ForegroundColor Red
-    exit 1
-}
+function Help{H;Write-Host 'doctor | config | backup | verify | list | status | retention | restore | help'}
+try{switch($Command){doctor{$c=Doctor}config{$c=Config}backup{$c=BackupCmd}verify{$c=VerifyCmd}list{$c=ListCmd}status{$c=StatusCmd}retention{$c=RetentionCmd}restore{$c=RestoreCmd}help{Help;$c=0}};exit $c}catch{Write-Host $_.Exception.Message -ForegroundColor Red;exit 1}

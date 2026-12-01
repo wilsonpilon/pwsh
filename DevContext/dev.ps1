@@ -2,11 +2,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('new','doctor','status','identities','identity-setup','identity-test','identity-verify','config')]
+    [ValidateSet('new','adopt','doctor','status','config','identities','identity-setup','identity-test','identity-verify')]
     [string]$Command='status',
     [Parameter(ValueFromRemainingArguments=$true)]
     [string[]]$RemainingArguments
 )
-$devContext=Join-Path $PSScriptRoot 'DevContext.ps1'
-& pwsh -NoProfile -File $devContext -Command $Command @RemainingArguments
+$main=Join-Path $PSScriptRoot 'DevContext.ps1'
+& pwsh -NoProfile -File $main -Command $Command @RemainingArguments
 exit $LASTEXITCODE
