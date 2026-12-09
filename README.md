@@ -47,6 +47,7 @@ sobrescrever o Starship e precisam ser ajustadas manualmente.
 | [Eject-USB-Drive.ps1](Eject-USB-Drive.ps1) | Lista e ejeta com seguranca flash drives USB (PowerShell 7+). |
 | [Format-WindowsCRLF.ps1](Format-WindowsCRLF.ps1) | Normaliza as quebras de linha de um arquivo para o padrao Windows (CRLF). |
 | [Do-Unix.ps1](Do-Unix.ps1) | Reune em um unico script os comandos `head`, `tail`, `wc`, `tr`, `less` e `grep`. |
+| [Less.ps1](Less.ps1) | Visualizador independente de arquivos em tela cheia, somente leitura, com interface TUI e atalhos de navegacao e aparencia. |
 
 ### 🖥️ Sistema e Rede
 
@@ -125,6 +126,69 @@ Get-Content .\arquivo.txt -Raw | .\Do-Unix.ps1 tr "a-z" "A-Z"
 ```
 
 Opcoes implementadas: `head`/`tail` aceitam `-n`, `--lines`, `-c`, `--bytes`, `-q` e `-v`; `wc`, `-l`, `-w`, `-m` e `-c`; `tr`, `-d` e `-s`, com intervalos como `a-z`; `grep`, `-i`, `-v`, `-n`, `-c`, `-l`, `-h`, `-w`, `-x`, `-F`, `-e` e `-m`. O `less` usa o paginador integrado do PowerShell; atalhos interativos e acompanhamento `tail -f` nao fazem parte desta versao.
+
+---
+
+### Visualizador `Less.ps1`
+
+O LESS independente abre um arquivo de texto em tela cheia, sem editar ou gravar
+o arquivo. Requer PowerShell 5.1 ou superior em um terminal interativo com
+suporte a ANSI/VT, como Windows Terminal; nao aceita pipeline nem redirecionamento.
+O arquivo inteiro e carregado na memoria, portanto arquivos muito grandes podem
+ser lentos ou exceder a memoria disponivel. Alteracoes externas nao sao recarregadas.
+
+```powershell
+.\Less.ps1 .\arquivo.log
+.\Less.ps1 '.\arquivo[1].txt' -Encoding Unicode
+```
+
+O caminho e literal e relativo ao diretorio atual do PowerShell. A codificacao
+padrao e UTF-8; `-Encoding` aceita `UTF8`, `Unicode`, `BigEndianUnicode`, `UTF32`
+e `Default` (.NET). Um BOM reconhecido prevalece sobre a codificacao escolhida.
+Caracteres de controle do arquivo sao exibidos como `?`, nao executados pelo terminal.
+
+| Teclas | Acao |
+|--------|------|
+| Setas, `J`/`K`, Page Up/Down, espaco | Navegar por linhas ou paginas |
+| Home/`g`, End/`G` | Inicio e fim |
+| `/`, `n`/`N`, `i` | Busca literal circular, proxima/anterior, alternar diferenciacao de caixa |
+| `:` | Ir para uma linha pelo numero |
+| `w`, setas esquerda/direita | Alternar quebra; deslocar horizontalmente sem quebra |
+| `-`/`+`, `l`, `t` | Ajustar largura, numeros de linha e tabulacao |
+| `c`, `r`, `f` | Alternar paleta, inverter cores e alternar negrito/realce |
+| `a`, `b` | Percorrer as cores das letras e do fundo do texto, sem alterar as barras |
+| `u`, `v` | Percorrer as cores das letras e do fundo do cabecalho e da barra de status |
+| `p` | Exportar o arquivo inteiro para PDF |
+| `s` | Salvar as preferencias atuais como padrao |
+| `h`, `?`, F1 | Abrir/fechar ajuda |
+| `q`, Esc, Ctrl+C | Sair; Esc tambem cancela uma entrada de busca ou linha |
+
+O quadro usa caracteres Unicode de linhas duplas, no estilo IBM-PC. As cores
+`a`/`b` e `u`/`v` percorrem as 16 cores do terminal; `c` restaura as cores
+do texto e das barras da proxima paleta. `f` solicita negrito ao terminal e realca
+cores normais. Para manter o texto visivel, cores conflitantes sao puladas;
+quando necessario, altere as cores antes de ativar negrito ou inverter. O peso
+da fonte depende do terminal e da fonte escolhida; a barra de status indica quando esta ativo.
+Familia e tamanho da fonte/zoom sao configurados no proprio terminal. Alguns
+terminais ou fontes podem nao exibir o quadro Unicode ou o negrito corretamente.
+
+`s` salva as cores, paleta, largura, quebra, numeros, tabulacao, negrito,
+inversao e sensibilidade da busca em `%APPDATA%\Less\settings.json`. As
+preferencias sao carregadas na proxima abertura; o texto da busca, o arquivo
+e a posicao de leitura nao sao salvos. Uma configuracao invalida gera erro
+explicito; corrija ou remova esse arquivo para voltar aos padroes.
+
+`p` requer Windows e a impressora local nao compartilhada **Microsoft Print to
+PDF** com o driver original e a porta `PORTPROMPT:`. Cria, ao lado do arquivo, por exemplo,
+`arquivo.txt.pdf`; se ja existir, usa `arquivo.txt-1.pdf`, `arquivo.txt-2.pdf`
+etc., sem sobrescrever arquivos. Exporta todo o texto carregado, com tabulacao
+atual e quebra para caber na pagina, em preto e branco; nao inclui cores,
+numeros de linha nem outros elementos da interface. Caracteres de controle sao
+substituidos como na tela. Falhas, inclusive falta de permissao de escrita ou
+do driver, sao informadas na barra de status.
+
+Nao ha opcao historica de remover o bit alto: ela poderia corromper texto Unicode.
+Teste offline: `pwsh -NoProfile -File .\Tests\Less.Tests.ps1`.
 
 ---
 
