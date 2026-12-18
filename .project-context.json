@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "projectName": "pwsh",
-  "updatedAt": "2026-12-08T16:26:08.3104510-03:00",
+  "updatedAt": "2026-12-18T19:18:24.9925945-03:00",
   "updatedBy": "DevContext 0.3.4",
-  "contextModel": "Personal-Personal",
+  "contextModel": "Personal-Enterprise",
   "repositoryMode": "Standalone",
   "repository": {
     "identity": "Personal",
@@ -13,13 +13,13 @@
     "userEmail": "wilsonpilon@outlook.com"
   },
   "copilot": {
-    "identity": "Personal",
+    "identity": "Enterprise",
     "provider": "GitHub",
-    "account": "wilsonpilon",
+    "account": "barneycindumel",
     "automaticAccountSwitch": false
   },
   "microsoft365Copilot": {
-    "enabled": false,
+    "enabled": true,
     "automaticContextTransfer": false
   },
   "isolation": {

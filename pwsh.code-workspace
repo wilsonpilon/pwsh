@@ -5,11 +5,11 @@
     }
   ],
   "settings": {
-    "window.title": "pwsh [GIT PERSONAL | COPILOT PERSONAL]",
+    "window.title": "pwsh [GIT PERSONAL | COPILOT ENTERPRISE]",
     "workbench.colorCustomizations": {
-      "titleBar.activeBackground": "#1F6FEB",
+      "titleBar.activeBackground": "#6F42C1",
       "titleBar.activeForeground": "#FFFFFF",
-      "statusBar.background": "#1F6FEB",
+      "statusBar.background": "#6F42C1",
       "statusBar.foreground": "#FFFFFF"
     },
     "files.encoding": "utf8"
